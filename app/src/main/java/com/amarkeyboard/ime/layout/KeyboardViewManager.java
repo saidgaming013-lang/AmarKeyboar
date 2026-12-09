@@ -2,7 +2,9 @@ package com.amarkeyboard.ime.layout;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -15,7 +17,10 @@ public class KeyboardViewManager {
     private final Context context;
     private final AmarKeyboardService service;
     private LinearLayout mainContainer, suggestionBar, keysContainer;
+    private Button leftBtn, micBtn;
     private boolean isBangla = true, isShift = false;
+    private boolean isVoiceMode = false, isVoiceBangla = true;
+    private String voiceStatus = "এখনই বলুন...";
     private String selectedConsonant = null;
     private final StringBuilder currentWord = new StringBuilder();
     private ToolbarListener toolbarListener;
@@ -24,7 +29,8 @@ public class KeyboardViewManager {
         void onEmojiClick();
         void onClipboardClick();
         void onTranslateClick();
-        void onVoiceClick();
+        void onVoiceToggle(boolean bangla);
+        void onVoiceLangChange(boolean bangla);
     }
 
     public KeyboardViewManager(Context context, AmarKeyboardService service) {
@@ -34,6 +40,17 @@ public class KeyboardViewManager {
 
     public void setToolbarListener(ToolbarListener listener) {
         this.toolbarListener = listener;
+    }
+
+    public void setVoiceState(boolean active, String status) {
+        this.isVoiceMode = active;
+        if (status != null) this.voiceStatus = status;
+        if (leftBtn != null) leftBtn.setText(isVoiceMode ? "←" : "❖");
+        if (micBtn != null) {
+            micBtn.setBackground(KeyboardUiHelper.makeRoundedBg(isVoiceMode ? "#D97757" : "#E6DCCF", 44f));
+            micBtn.setTextColor(isVoiceMode ? Color.WHITE : Color.parseColor("#2B2520"));
+        }
+        updateSuggestions();
     }
 
     public View createKeyboardView() {
@@ -46,16 +63,23 @@ public class KeyboardViewManager {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(4, 2, 4, 8);
-        top.addView(KeyboardUiHelper.makeCircleBtn(context, "❖", v -> showQuickMenu()));
+
+        leftBtn = KeyboardUiHelper.makeCircleBtn(context, "❖", v -> {
+            if (isVoiceMode && toolbarListener != null) toolbarListener.onVoiceToggle(isVoiceBangla);
+            else showQuickMenu();
+        });
+        top.addView(leftBtn);
 
         suggestionBar = new LinearLayout(context);
         suggestionBar.setOrientation(LinearLayout.HORIZONTAL);
         suggestionBar.setGravity(Gravity.CENTER);
         suggestionBar.setLayoutParams(new LinearLayout.LayoutParams(0, 92, 1f));
         top.addView(suggestionBar);
-        top.addView(KeyboardUiHelper.makeCircleBtn(context, "🎤", v -> {
-            if (toolbarListener != null) toolbarListener.onVoiceClick();
-        }));
+
+        micBtn = KeyboardUiHelper.makeCircleBtn(context, "🎙", v -> {
+            if (toolbarListener != null) toolbarListener.onVoiceToggle(isVoiceBangla);
+        });
+        top.addView(micBtn);
         mainContainer.addView(top);
 
         keysContainer = new LinearLayout(context);
@@ -68,12 +92,23 @@ public class KeyboardViewManager {
     }
 
     private void updateSuggestions() {
+        if (suggestionBar == null) return;
+        if (isVoiceMode) {
+            VoiceBarHelper.buildVoiceBar(context, suggestionBar, voiceStatus, isVoiceBangla, bangla -> {
+                isVoiceBangla = bangla;
+                voiceStatus = bangla ? "এখনই বলুন..." : "Speak now...";
+                updateSuggestions();
+                if (toolbarListener != null) toolbarListener.onVoiceLangChange(bangla);
+            });
+            return;
+        }
         suggestionBar.removeAllViews();
         String word = currentWord.toString();
         if (word.isEmpty()) {
-            suggestionBar.addView(KeyboardUiHelper.makeMiniTool(context, "😊", v -> { if (toolbarListener != null) toolbarListener.onEmojiClick(); }));
-            suggestionBar.addView(KeyboardUiHelper.makeMiniTool(context, "📋", v -> { if (toolbarListener != null) toolbarListener.onClipboardClick(); }));
-            suggestionBar.addView(KeyboardUiHelper.makeMiniTool(context, "🌐 অনুবাদ", v -> { if (toolbarListener != null) toolbarListener.onTranslateClick(); }));
+            suggestionBar.addView(KeyboardUiHelper.makeMiniTool(context, "⚙", v -> openSettings()));
+            suggestionBar.addView(KeyboardUiHelper.makeMiniTool(context, "▤", v -> { if (toolbarListener != null) toolbarListener.onClipboardClick(); }));
+            suggestionBar.addView(KeyboardUiHelper.makeMiniTool(context, "☺", v -> { if (toolbarListener != null) toolbarListener.onEmojiClick(); }));
+            suggestionBar.addView(KeyboardUiHelper.makeMiniTool(context, "G文", v -> { if (toolbarListener != null) toolbarListener.onTranslateClick(); }));
         } else {
             for (String s : BanglaLogicHelper.getPredictions(word)) {
                 TextView tv = new TextView(context);
@@ -89,13 +124,20 @@ public class KeyboardViewManager {
         }
     }
 
+    private void openSettings() {
+        Intent i = new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(i);
+    }
+
     private void showQuickMenu() {
-        String[] opts = {"😊 ইমোজি", "📋 ক্লিপবোর্ড", "🌐 অনুবাদ", "🔄 ভাষা (বাংলা/English)"};
+        String[] opts = {"☺ ইমোজি", "▤ ক্লিপবোর্ড", "G文 অনুবাদ", "🌐 ভাষা (বাংলা/English)", "⚙ কীবোর্ড সেটিংস"};
         new AlertDialog.Builder(context).setTitle("AmarKeyboard").setItems(opts, (d, w) -> {
             if (w == 0 && toolbarListener != null) toolbarListener.onEmojiClick();
             else if (w == 1 && toolbarListener != null) toolbarListener.onClipboardClick();
             else if (w == 2 && toolbarListener != null) toolbarListener.onTranslateClick();
             else if (w == 3) { isBangla = !isBangla; selectedConsonant = null; renderKeys(); }
+            else if (w == 4) openSettings();
         }).show();
     }
 
@@ -141,32 +183,30 @@ public class KeyboardViewManager {
             return false;
         });
 
-        btn.setOnClickListener(v -> handleKeyClick(label, disp));
-        return btn;
-    }
-
-    private void handleKeyClick(String label, String disp) {
-        if (label.equals("🌐")) { isBangla = !isBangla; selectedConsonant = null; renderKeys(); }
-        else if (label.equals("বাংলা") || label.equals("English")) {
-            service.commitText(" "); currentWord.setLength(0); selectedConsonant = null; updateSuggestions(); renderKeys();
-        } else if (label.equals("🔍")) {
-            currentWord.setLength(0); selectedConsonant = null; service.performEnterOrSearch();
-        } else if (label.equals("⇧")) { isShift = !isShift; renderKeys(); }
-        else if (label.equals("⌫")) {
-            service.deleteText();
-            if (currentWord.length() > 0) currentWord.deleteCharAt(currentWord.length() - 1);
-            selectedConsonant = null; updateSuggestions(); renderKeys();
-        } else {
-            if (selectedConsonant != null && disp.startsWith(selectedConsonant) && disp.length() > 1) {
+        btn.setOnClickListener(v -> {
+            if (label.equals("🌐")) { isBangla = !isBangla; selectedConsonant = null; renderKeys(); }
+            else if (label.equals("বাংলা") || label.equals("English")) {
+                service.commitText(" "); currentWord.setLength(0); selectedConsonant = null; updateSuggestions(); renderKeys();
+            } else if (label.equals("🔍")) {
+                currentWord.setLength(0); selectedConsonant = null; service.performEnterOrSearch();
+            } else if (label.equals("⇧")) { isShift = !isShift; renderKeys(); }
+            else if (label.equals("⌫")) {
                 service.deleteText();
                 if (currentWord.length() > 0) currentWord.deleteCharAt(currentWord.length() - 1);
-                service.commitText(disp); currentWord.append(disp); selectedConsonant = null;
+                selectedConsonant = null; updateSuggestions(); renderKeys();
             } else {
-                service.commitText(disp); currentWord.append(disp);
-                selectedConsonant = (isBangla && BanglaLogicHelper.isConsonant(disp)) ? disp : null;
+                if (selectedConsonant != null && disp.startsWith(selectedConsonant) && disp.length() > 1) {
+                    service.deleteText();
+                    if (currentWord.length() > 0) currentWord.deleteCharAt(currentWord.length() - 1);
+                    service.commitText(disp); currentWord.append(disp); selectedConsonant = null;
+                } else {
+                    service.commitText(disp); currentWord.append(disp);
+                    selectedConsonant = (isBangla && BanglaLogicHelper.isConsonant(disp)) ? disp : null;
+                }
+                if (isShift) isShift = false;
+                updateSuggestions(); renderKeys();
             }
-            if (isShift) isShift = false;
-            updateSuggestions(); renderKeys();
-        }
+        });
+        return btn;
     }
 }
