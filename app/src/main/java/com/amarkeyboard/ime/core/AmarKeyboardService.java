@@ -60,9 +60,6 @@ public class AmarKeyboardService extends InputMethodService {
                     public void onResult(String text) {
                         commitText(text);
                     }
-
-                    @Override
-                    public void onDone() {}
                 });
             }
         });
