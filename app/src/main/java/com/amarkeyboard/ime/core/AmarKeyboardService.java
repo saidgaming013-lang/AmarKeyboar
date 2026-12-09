@@ -5,7 +5,6 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
-import android.widget.Toast;
 import com.amarkeyboard.ime.clipboard.ClipboardManagerHelper;
 import com.amarkeyboard.ime.emoji.EmojiPanelManager;
 import com.amarkeyboard.ime.layout.KeyboardViewManager;
@@ -32,35 +31,48 @@ public class AmarKeyboardService extends InputMethodService {
         keyboardViewManager.setToolbarListener(new KeyboardViewManager.ToolbarListener() {
             @Override
             public void onEmojiClick() {
+                voiceHelper.stop();
                 rootContainer.removeAllViews();
                 rootContainer.addView(emojiPanelManager.createEmojiView());
             }
 
             @Override
             public void onClipboardClick() {
+                voiceHelper.stop();
                 rootContainer.removeAllViews();
                 rootContainer.addView(clipboardManagerHelper.createClipboardView());
             }
 
             @Override
             public void onTranslateClick() {
+                voiceHelper.stop();
                 rootContainer.removeAllViews();
                 rootContainer.addView(translatorManager.createTranslatorView());
             }
 
             @Override
-            public void onVoiceClick() {
-                voiceHelper.start(AmarKeyboardService.this, true, new VoiceInputHelper.VoiceCallback() {
+            public void onVoiceToggle(boolean bangla) {
+                voiceHelper.toggle(AmarKeyboardService.this, bangla, new VoiceInputHelper.VoiceCallback() {
                     @Override
                     public void onStatus(String status) {
-                        Toast.makeText(AmarKeyboardService.this, status, Toast.LENGTH_SHORT).show();
+                        keyboardViewManager.setVoiceState(true, status);
                     }
 
                     @Override
                     public void onResult(String text) {
                         commitText(text);
                     }
+
+                    @Override
+                    public void onStateChanged(boolean listening) {
+                        keyboardViewManager.setVoiceState(listening, listening ? (bangla ? "এখনই বলুন..." : "Speak now...") : null);
+                    }
                 });
+            }
+
+            @Override
+            public void onVoiceLangChange(boolean bangla) {
+                voiceHelper.switchLanguage(bangla);
             }
         });
 
@@ -80,9 +92,9 @@ public class AmarKeyboardService extends InputMethodService {
     }
 
     @Override
-    public void onDestroy() {
+    public void onFinishInputView(boolean finishingInput) {
         if (voiceHelper != null) voiceHelper.stop();
-        super.onDestroy();
+        super.onFinishInputView(finishingInput);
     }
 
     public void commitText(String text) {
