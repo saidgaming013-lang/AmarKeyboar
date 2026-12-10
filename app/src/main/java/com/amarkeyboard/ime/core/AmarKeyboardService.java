@@ -84,11 +84,7 @@ public class AmarKeyboardService extends InputMethodService {
         bar.setPadding(6, 4, 6, 10);
 
         TextView badge = makeKeyButton("G-Style", "#2A2F37", "#E8EAED", 12f, 84);
-        badge.setOnClickListener(v -> {
-            isBangla = !isBangla;
-            updateLangLabel();
-            rebuildLetterKeys();
-        });
+        badge.setOnClickListener(v -> toggleLanguage());
         bar.addView(badge);
 
         TextView title = new TextView(this);
@@ -139,16 +135,13 @@ public class AmarKeyboardService extends InputMethodService {
                     );
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 112, 1.3f);
                     lp.setMarginEnd(6);
-                    shiftBtn.setOnClickListener(v -> {
-                        isShifted = !isShifted;
-                        rebuildLetterKeys();
-                    });
+                    shiftBtn.setOnClickListener(v -> toggleShift());
                     rowLayout.addView(shiftBtn, lp);
                 } else if ("del".equals(key)) {
                     TextView delBtn = makeKeyButton("⌫", "#2C313A", "#FFFFFF", 16f, 0);
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 112, 1.3f);
                     lp.setMarginStart(6);
-                    delBtn.setOnClickListener(v -> sendBackspace());
+                    delBtn.setOnClickListener(v -> deleteText());
                     rowLayout.addView(delBtn, lp);
                 } else {
                     String label = (!isBangla && isShifted) ? key.toUpperCase() : key;
@@ -184,11 +177,7 @@ public class AmarKeyboardService extends InputMethodService {
         updateLangLabel();
         LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(0, 116, 1.3f);
         langLp.setMarginEnd(8);
-        langToggleBtn.setOnClickListener(v -> {
-            isBangla = !isBangla;
-            updateLangLabel();
-            rebuildLetterKeys();
-        });
+        langToggleBtn.setOnClickListener(v -> toggleLanguage());
         bottom.addView(langToggleBtn, langLp);
 
         spaceKeyBtn = makeKeyButton("বাংলা • Space", "#363B44", "#E8EAED", 14f, 0);
@@ -286,6 +275,56 @@ public class AmarKeyboardService extends InputMethodService {
         }
     }
 
+    public void toggleLanguage() {
+        isBangla = !isBangla;
+        updateLangLabel();
+        rebuildLetterKeys();
+    }
+
+    public void toggleShift() {
+        isShifted = !isShifted;
+        rebuildLetterKeys();
+    }
+
+    public void deleteText() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) {
+            CharSequence selected = ic.getSelectedText(0);
+            if (!TextUtils.isEmpty(selected)) {
+                ic.commitText("", 1);
+            } else {
+                ic.deleteSurroundingText(1, 0);
+            }
+        }
+    }
+
+    public void sendEnterOrSearch() {
+        InputConnection ic = getCurrentInputConnection();
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (ic == null) return;
+
+        if (info != null && (info.imeOptions & EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_NONE) {
+            ic.performEditorAction(info.imeOptions & EditorInfo.IME_MASK_ACTION);
+        } else {
+            commitText("\n");
+        }
+    }
+
+    public void commitText(String text) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null && text != null) {
+            ic.commitText(text, 1);
+        }
+    }
+
+    public boolean isBanglaMode() {
+        return isBangla;
+    }
+
+    public boolean isShiftedMode() {
+        return isShifted;
+    }
+
     private TextView makeKeyButton(String text, String bgHex, String textHex, float textSize, int fixedWidthPx) {
         TextView tv = new TextView(this);
         tv.setText(text);
@@ -304,37 +343,6 @@ public class AmarKeyboardService extends InputMethodService {
         tv.setBackground(gd);
 
         return tv;
-    }
-
-    public void commitText(String text) {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic != null && text != null) {
-            ic.commitText(text, 1);
-        }
-    }
-
-    private void sendBackspace() {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic != null) {
-            CharSequence selected = ic.getSelectedText(0);
-            if (!TextUtils.isEmpty(selected)) {
-                ic.commitText("", 1);
-            } else {
-                ic.deleteSurroundingText(1, 0);
-            }
-        }
-    }
-
-    private void sendEnterOrSearch() {
-        InputConnection ic = getCurrentInputConnection();
-        EditorInfo info = getCurrentInputEditorInfo();
-        if (ic == null) return;
-
-        if (info != null && (info.imeOptions & EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_NONE) {
-            ic.performEditorAction(info.imeOptions & EditorInfo.IME_MASK_ACTION);
-        } else {
-            commitText("\n");
-        }
     }
 
     @Override
