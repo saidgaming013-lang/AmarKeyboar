@@ -2,6 +2,7 @@ package com.amarkeyboard.ime.core;
 
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -30,14 +31,24 @@ public class VoiceInputHelper {
     public void startBanglaVoice(String langCode) {
         stopVoice();
 
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+        try {
+            if (SpeechRecognizer.isRecognitionAvailable(context)) {
+                recognizer = SpeechRecognizer.createSpeechRecognizer(context);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+                recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
+            }
+        } catch (Exception e) {
+            recognizer = null;
+        }
+
+        if (recognizer == null) {
             if (listener != null) {
-                listener.onVoiceError("ফোনে স্পিচ সার্ভিস পাওয়া যাচ্ছে না");
+                listener.onVoiceError("ফোনে Google/Speech সার্ভিস ইনস্টল বা চালু নেই");
             }
             return;
         }
 
-        recognizer = SpeechRecognizer.createSpeechRecognizer(context);
         recognizer.setRecognitionListener(new RecognitionListener() {
             @Override
             public void onReadyForSpeech(Bundle params) {
@@ -61,7 +72,7 @@ public class VoiceInputHelper {
             @Override
             public void onError(int error) {
                 if (listener != null) {
-                    listener.onVoiceError("ভয়েস ত্রুটি কোড: " + error);
+                    listener.onVoiceError(getErrorMessage(error));
                 }
             }
 
@@ -94,7 +105,37 @@ public class VoiceInputHelper {
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, (langCode != null && !langCode.isEmpty()) ? langCode : "bn-BD");
         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
 
-        recognizer.startListening(intent);
+        try {
+            recognizer.startListening(intent);
+        } catch (Exception e) {
+            if (listener != null) {
+                listener.onVoiceError("ভয়েস চালু করা যায়নি: " + e.getMessage());
+            }
+        }
+    }
+
+    private String getErrorMessage(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_AUDIO:
+                return "অডিও রেকর্ড সমস্যা";
+            case SpeechRecognizer.ERROR_CLIENT:
+                return "ক্লায়েন্ট ত্রুটি";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                return "মাইক্রোফোন অনুমতি দিন";
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
+                return "ইন্টারনেট সংযোগ চেক করুন";
+            case SpeechRecognizer.ERROR_NO_MATCH:
+                return "কথা স্পষ্ট বোঝা যায়নি";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
+                return "স্পিচ সার্ভিস ব্যস্ত";
+            case SpeechRecognizer.ERROR_SERVER:
+                return "সার্ভার ত্রুটি";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                return "কোনো কথা শোনা যায়নি";
+            default:
+                return "ভয়েস ত্রুটি কোড: " + error;
+        }
     }
 
     public void stopVoice() {
