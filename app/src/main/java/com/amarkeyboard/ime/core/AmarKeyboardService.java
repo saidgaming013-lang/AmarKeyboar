@@ -189,7 +189,7 @@ public class AmarKeyboardService extends InputMethodService {
 
         TextView enterBtn = makeKeyButton("↵", "#4285F4", "#FFFFFF", 18f, 0);
         LinearLayout.LayoutParams enterLp = new LinearLayout.LayoutParams(0, 116, 1.4f);
-        enterBtn.setOnClickListener(v -> sendEnterOrSearch());
+        enterBtn.setOnClickListener(v -> performEnterOrSearch());
         bottom.addView(enterBtn, enterLp);
 
         if (voiceBarHelper == null) {
@@ -298,7 +298,7 @@ public class AmarKeyboardService extends InputMethodService {
         }
     }
 
-    public void sendEnterOrSearch() {
+    public void performEnterOrSearch() {
         InputConnection ic = getCurrentInputConnection();
         EditorInfo info = getCurrentInputEditorInfo();
         if (ic == null) return;
@@ -308,6 +308,10 @@ public class AmarKeyboardService extends InputMethodService {
         } else {
             commitText("\n");
         }
+    }
+
+    public void sendEnterOrSearch() {
+        performEnterOrSearch();
     }
 
     public void commitText(String text) {
