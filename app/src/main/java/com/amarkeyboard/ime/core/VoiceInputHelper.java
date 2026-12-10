@@ -3,95 +3,91 @@ package com.amarkeyboard.ime.core;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+
 import java.util.ArrayList;
 
 public class VoiceInputHelper {
-    public interface VoiceCallback {
-        void onStatus(String status);
-        void onResult(String text);
-        void onStateChanged(boolean listening);
+
+    public interface Callback {
+        void onPartialResult(String text);
+        void onFinalResult(String text);
+        void onError(int errorCode);
     }
 
-    private SpeechRecognizer recognizer;
-    private boolean isRunning = false;
-    private boolean isBangla = true;
-    private Context appCtx;
-    private VoiceCallback callback;
+    private final SpeechRecognizer speechRecognizer;
+    private final Callback callback;
 
-    public boolean isListening() { return isRunning; }
-
-    public void toggle(Context ctx, boolean bangla, VoiceCallback cb) {
-        if (isRunning) stop();
-        else start(ctx, bangla, cb);
+    public VoiceInputHelper(Context context, Callback callback) {
+        this.callback = callback;
+        this.speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context);
+        setupListener();
     }
 
-    public void switchLanguage(boolean bangla) {
-        this.isBangla = bangla;
-        if (isRunning && appCtx != null && callback != null) {
-            destroyRecognizer();
-            listenOnce();
-        }
+    private void setupListener() {
+        speechRecognizer.setRecognitionListener(new RecognitionListener() {
+            @Override
+            public void onReadyForSpeech(Bundle params) {}
+
+            @Override
+            public void onBeginningOfSpeech() {}
+
+            @Override
+            public void onRmsChanged(float rmsdB) {}
+
+            @Override
+            public void onBufferReceived(byte[] buffer) {}
+
+            @Override
+            public void onEndOfSpeech() {}
+
+            @Override
+            public void onError(int error) {
+                if (callback != null) {
+                    callback.onError(error);
+                }
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                if (callback != null && results != null) {
+                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        callback.onFinalResult(matches.get(0));
+                    }
+                }
+            }
+
+            @Override
+            public void onPartialResults(Bundle partialResults) {
+                if (callback != null && partialResults != null) {
+                    ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        callback.onPartialResult(matches.get(0));
+                    }
+                }
+            }
+
+            @Override
+            public void onEvent(int eventType, Bundle params) {}
+        });
     }
 
-    public void start(Context ctx, boolean bangla, VoiceCallback cb) {
-        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
-            cb.onStatus("ভয়েস সাপোর্ট নেই");
-            return;
-        }
-        this.appCtx = ctx.getApplicationContext();
-        this.isBangla = bangla;
-        this.callback = cb;
-        this.isRunning = true;
-        cb.onStateChanged(true);
-        listenOnce();
-    }
-
-    private void listenOnce() {
-        if (!isRunning || appCtx == null) return;
-        destroyRecognizer();
-        recognizer = SpeechRecognizer.createSpeechRecognizer(appCtx);
+    public void startBanglaListening(String languageTag) {
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, isBangla ? "bn-BD" : "en-US");
-
-        recognizer.setRecognitionListener(new RecognitionListener() {
-            public void onReadyForSpeech(Bundle p) { callback.onStatus(isBangla ? "এখনই বলুন..." : "Speak now..."); }
-            public void onBeginningOfSpeech() { callback.onStatus(isBangla ? "শোনা হচ্ছে..." : "Listening..."); }
-            public void onRmsChanged(float v) {}
-            public void onBufferReceived(byte[] b) {}
-            public void onEndOfSpeech() {}
-            public void onError(int e) { restartLoop(); }
-            public void onResults(Bundle r) {
-                ArrayList<String> list = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (list != null && !list.isEmpty()) callback.onResult(list.get(0) + " ");
-                restartLoop();
-            }
-            public void onPartialResults(Bundle p) {}
-            public void onEvent(int t, Bundle p) {}
-        });
-        recognizer.startListening(intent);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag != null ? languageTag : "bn-BD");
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        speechRecognizer.startListening(intent);
     }
 
-    private void restartLoop() {
-        if (!isRunning) return;
-        new Handler(Looper.getMainLooper()).postDelayed(this::listenOnce, 150);
+    public void stopListening() {
+        speechRecognizer.stopListening();
     }
 
-    private void destroyRecognizer() {
-        if (recognizer != null) {
-            try { recognizer.destroy(); } catch (Exception ignored) {}
-            recognizer = null;
-        }
-    }
-
-    public void stop() {
-        isRunning = false;
-        destroyRecognizer();
-        if (callback != null) callback.onStateChanged(false);
+    public void destroy() {
+        speechRecognizer.destroy();
     }
 }
