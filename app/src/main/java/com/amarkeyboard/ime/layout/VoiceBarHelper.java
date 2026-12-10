@@ -26,6 +26,10 @@ public class VoiceBarHelper {
         void onVoiceHoldRelease(VoiceAction action);
     }
 
+    public interface LanguageToggleCallback {
+        void onLanguageChanged(boolean isBangla);
+    }
+
     private final Context context;
     private final VoicePanelListener listener;
 
@@ -47,13 +51,60 @@ public class VoiceBarHelper {
         initView();
     }
 
+    // KeyboardViewManager থেকে যে মেথডটি ডাকা হয় সেটি এখানে যুক্ত করা হলো
+    public static View buildVoiceBar(
+            Context context,
+            LinearLayout suggestionBar,
+            String voiceStatus,
+            boolean isVoiceBangla,
+            LanguageToggleCallback callback
+    ) {
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(12, 8, 12, 8);
+        bar.setBackgroundColor(Color.parseColor("#2A2F37"));
+
+        TextView statusTv = new TextView(context);
+        statusTv.setText(voiceStatus != null ? voiceStatus : "ভয়েস মোড");
+        statusTv.setTextColor(Color.parseColor("#E8EAED"));
+        statusTv.setTextSize(13f);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        );
+        bar.addView(statusTv, statusLp);
+
+        TextView langBtn = new TextView(context);
+        langBtn.setText(isVoiceBangla ? "বাংলা" : "English");
+        langBtn.setTextColor(Color.parseColor("#FFFFFF"));
+        langBtn.setTextSize(12.5f);
+        langBtn.setGravity(Gravity.CENTER);
+        langBtn.setPadding(20, 10, 20, 10);
+
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(Color.parseColor("#0F9D58"));
+        gd.setCornerRadius(24f);
+        langBtn.setBackground(gd);
+
+        final boolean[] currentBangla = {isVoiceBangla};
+        langBtn.setOnClickListener(v -> {
+            currentBangla[0] = !currentBangla[0];
+            langBtn.setText(currentBangla[0] ? "বাংলা" : "English");
+            if (callback != null) {
+                callback.onLanguageChanged(currentBangla[0]);
+            }
+        });
+
+        bar.addView(langBtn);
+        return bar;
+    }
+
     private void initView() {
         overlayView = new FrameLayout(context);
         overlayView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
-        // Gboard-স্টাইল পরিষ্কার ব্যাকগ্রাউন্ড
         overlayView.setBackgroundColor(Color.parseColor("#E8EEF5"));
         overlayView.setVisibility(View.GONE);
         overlayView.setClickable(true);
