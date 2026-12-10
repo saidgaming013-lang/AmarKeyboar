@@ -60,10 +60,8 @@ public class AmarKeyboardService extends InputMethodService {
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
-        // Gboard-স্টাইল উপরের টুলবার
         keyboardBody.addView(buildTopToolbar());
 
-        // কী-বোর্ডের মূল সারিগুলো
         keysContainer = new LinearLayout(this);
         keysContainer.setOrientation(LinearLayout.VERTICAL);
         keyboardBody.addView(keysContainer, new LinearLayout.LayoutParams(
@@ -71,7 +69,6 @@ public class AmarKeyboardService extends InputMethodService {
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
-        // নিচের সারি (ভয়েস হোল্ড বাটন, ভাষা বদল, স্পেসবার, এন্টার)
         keyboardBody.addView(buildBottomRow());
 
         setupVoiceSystem();
@@ -160,7 +157,7 @@ public class AmarKeyboardService extends InputMethodService {
                     lp.setMarginStart(3);
                     lp.setMarginEnd(3);
                     keyBtn.setOnClickListener(v -> {
-                        commitString(label);
+                        commitText(label);
                         if (isShifted && !isBangla) {
                             isShifted = false;
                             rebuildLetterKeys();
@@ -178,7 +175,6 @@ public class AmarKeyboardService extends InputMethodService {
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.setPadding(2, 2, 2, 0);
 
-        // Hold & Slide ভয়েস বাটন
         TextView voiceHoldBtn = makeKeyButton("🎤 Hold", "#0F9D58", "#FFFFFF", 13f, 0);
         LinearLayout.LayoutParams voiceLp = new LinearLayout.LayoutParams(0, 116, 1.5f);
         voiceLp.setMarginEnd(8);
@@ -199,7 +195,7 @@ public class AmarKeyboardService extends InputMethodService {
         updateLangLabel();
         LinearLayout.LayoutParams spaceLp = new LinearLayout.LayoutParams(0, 116, 3.6f);
         spaceLp.setMarginEnd(8);
-        spaceKeyBtn.setOnClickListener(v -> commitString(" "));
+        spaceKeyBtn.setOnClickListener(v -> commitText(" "));
         bottom.addView(spaceKeyBtn, spaceLp);
 
         TextView enterBtn = makeKeyButton("↵", "#4285F4", "#FFFFFF", 18f, 0);
@@ -207,7 +203,6 @@ public class AmarKeyboardService extends InputMethodService {
         enterBtn.setOnClickListener(v -> sendEnterOrSearch());
         bottom.addView(enterBtn, enterLp);
 
-        // ভয়েস জেসচার যুক্ত করা
         if (voiceBarHelper == null) {
             initHelpers();
         }
@@ -262,12 +257,12 @@ public class AmarKeyboardService extends InputMethodService {
             }
 
             @Override
-            public void onVoiceHoldRelease(VoiceBarHelper.Action action) {
+            public void onVoiceHoldRelease(VoiceBarHelper.VoiceAction action) {
                 voiceInputHelper.stopVoice();
-                if (action == VoiceBarHelper.Action.CONFIRM && hasPendingVoiceText) {
+                if (action == VoiceBarHelper.VoiceAction.CONFIRM && hasPendingVoiceText) {
                     String spoken = voiceBarHelper.getCurrentText();
                     if (!TextUtils.isEmpty(spoken) && !"কথা বলুন...".equals(spoken)) {
-                        commitString(spoken + " ");
+                        commitText(spoken + " ");
                     }
                 }
                 hasPendingVoiceText = false;
@@ -311,7 +306,7 @@ public class AmarKeyboardService extends InputMethodService {
         return tv;
     }
 
-    private void commitString(String text) {
+    public void commitText(String text) {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null && text != null) {
             ic.commitText(text, 1);
@@ -338,7 +333,7 @@ public class AmarKeyboardService extends InputMethodService {
         if (info != null && (info.imeOptions & EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_NONE) {
             ic.performEditorAction(info.imeOptions & EditorInfo.IME_MASK_ACTION);
         } else {
-            commitString("\n");
+            commitText("\n");
         }
     }
 
