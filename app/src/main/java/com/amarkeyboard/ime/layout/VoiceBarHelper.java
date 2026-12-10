@@ -2,7 +2,9 @@ package com.amarkeyboard.ime.layout;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -14,193 +16,204 @@ import android.widget.TextView;
 
 public class VoiceBarHelper {
 
-    public enum Action {
+    public enum VoiceAction {
         CONFIRM,
         CANCEL
     }
 
-    public interface Listener {
-        void onRecordingStart();
-        void onRecordingEnd(Action action);
+    public interface VoicePanelListener {
+        void onVoiceHoldStart();
+        void onVoiceHoldRelease(VoiceAction action);
     }
 
     private final Context context;
-    private final Listener listener;
+    private final VoicePanelListener listener;
 
-    private FrameLayout overlayPanel;
-    private TextView statusText;
-    private TextView previewText;
-    private TextView cancelBtn;
-    private TextView confirmBtn;
+    private FrameLayout overlayView;
+    private TextView hintText;
+    private TextView liveResultText;
+    private WaveformDotsView waveformView;
+    private TextView leftActionBtn;
+    private TextView rightActionBtn;
 
-    private boolean isRecording = false;
-    private float startX = 0f;
-    private float startY = 0f;
-    private Action currentAction = Action.CONFIRM;
+    private boolean isHolding = false;
+    private float downX = 0f;
+    private float downY = 0f;
+    private VoiceAction selectedAction = VoiceAction.CONFIRM;
 
-    public VoiceBarHelper(Context context, Listener listener) {
+    public VoiceBarHelper(Context context, VoicePanelListener listener) {
         this.context = context;
         this.listener = listener;
-        buildOverlayPanel();
+        initView();
     }
 
-    private void buildOverlayPanel() {
-        overlayPanel = new FrameLayout(context);
-        overlayPanel.setLayoutParams(new FrameLayout.LayoutParams(
+    private void initView() {
+        overlayView = new FrameLayout(context);
+        overlayView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
-        overlayPanel.setBackgroundColor(Color.parseColor("#E6EAF0"));
-        overlayPanel.setVisibility(View.GONE);
-        overlayPanel.setClickable(true);
+        // Gboard-স্টাইল পরিষ্কার ব্যাকগ্রাউন্ড
+        overlayView.setBackgroundColor(Color.parseColor("#E8EEF5"));
+        overlayView.setVisibility(View.GONE);
+        overlayView.setClickable(true);
 
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setGravity(Gravity.CENTER);
-        content.setPadding(24, 24, 24, 24);
-        FrameLayout.LayoutParams contentParams = new FrameLayout.LayoutParams(
+        LinearLayout container = new LinearLayout(context);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setGravity(Gravity.CENTER);
+        container.setPadding(24, 20, 24, 20);
+        overlayView.addView(container, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
-        );
-        overlayPanel.addView(content, contentParams);
+        ));
 
-        statusText = new TextView(context);
-        statusText.setText("ছেড়ে দিলে লেখা বসবে • বামে স্লাইড করলে বাতিল");
-        statusText.setTextColor(Color.parseColor("#374151"));
-        statusText.setTextSize(14f);
-        statusText.setGravity(Gravity.CENTER);
-        content.addView(statusText);
+        hintText = new TextView(context);
+        hintText.setText("ছেড়ে দিলে লেখা বসবে • বামে স্লাইড করলে বাতিল");
+        hintText.setTextColor(Color.parseColor("#4B5563"));
+        hintText.setTextSize(13.5f);
+        hintText.setGravity(Gravity.CENTER);
+        container.addView(hintText);
 
-        previewText = new TextView(context);
-        previewText.setText("শুনছি...");
-        previewText.setTextColor(Color.parseColor("#111827"));
-        previewText.setTextSize(18f);
-        previewText.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(
+        liveResultText = new TextView(context);
+        liveResultText.setText("কথা বলুন...");
+        liveResultText.setTextColor(Color.parseColor("#111827"));
+        liveResultText.setTextSize(17f);
+        liveResultText.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams liveParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        previewParams.topMargin = 20;
-        previewParams.bottomMargin = 24;
-        content.addView(previewText, previewParams);
+        liveParams.topMargin = 10;
+        liveParams.bottomMargin = 10;
+        container.addView(liveResultText, liveParams);
 
-        LinearLayout buttonsRow = new LinearLayout(context);
-        buttonsRow.setOrientation(LinearLayout.HORIZONTAL);
-        buttonsRow.setGravity(Gravity.CENTER);
-        content.addView(buttonsRow);
+        waveformView = new WaveformDotsView(context);
+        LinearLayout.LayoutParams waveParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                90
+        );
+        waveParams.bottomMargin = 14;
+        container.addView(waveformView, waveParams);
 
-        cancelBtn = makeButton("বাতিল", "#FFFFFF", "#111827");
-        confirmBtn = makeButton("বসানো হবে", "#10B981", "#FFFFFF");
+        LinearLayout bottomRow = new LinearLayout(context);
+        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+        bottomRow.setGravity(Gravity.CENTER);
+        container.addView(bottomRow);
 
-        LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(0, 120, 1f);
-        leftParams.setMarginEnd(16);
-        buttonsRow.addView(cancelBtn, leftParams);
+        leftActionBtn = createPill("বাতিল", "#FFFFFF", "#1F2937");
+        rightActionBtn = createPill("বসানো হবে", "#0F9D58", "#FFFFFF");
 
-        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0, 120, 1f);
-        rightParams.setMarginStart(16);
-        buttonsRow.addView(confirmBtn, rightParams);
+        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, 110, 1f);
+        leftLp.setMarginEnd(14);
+        bottomRow.addView(leftActionBtn, leftLp);
+
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, 110, 1f);
+        rightLp.setMarginStart(14);
+        bottomRow.addView(rightActionBtn, rightLp);
     }
 
-    private TextView makeButton(String label, String bgHex, String textHex) {
-        TextView tv = new TextView(context);
-        tv.setText(label);
-        tv.setTextColor(Color.parseColor(textHex));
-        tv.setTextSize(15f);
-        tv.setGravity(Gravity.CENTER);
+    private TextView createPill(String text, String bgHex, String textHex) {
+        TextView btn = new TextView(context);
+        btn.setText(text);
+        btn.setTextColor(Color.parseColor(textHex));
+        btn.setTextSize(15f);
+        btn.setGravity(Gravity.CENTER);
 
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor(bgHex));
-        bg.setCornerRadius(40f);
-        tv.setBackground(bg);
-        return tv;
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(Color.parseColor(bgHex));
+        gd.setCornerRadius(45f);
+        btn.setBackground(gd);
+        return btn;
     }
 
-    public View getOverlayView() {
-        return overlayPanel;
+    public View getView() {
+        return overlayView;
     }
 
-    public void attachToRoot(ViewGroup rootContainer) {
-        if (rootContainer != null && overlayPanel.getParent() == null) {
-            rootContainer.addView(overlayPanel);
+    public void attachTo(ViewGroup root) {
+        if (root != null && overlayView.getParent() == null) {
+            root.addView(overlayView);
         }
     }
 
-    public void showPanel() {
-        currentAction = Action.CONFIRM;
-        previewText.setText("শুনছি...");
-        updateActionUI();
-        overlayPanel.setVisibility(View.VISIBLE);
+    public void showVoiceOverlay() {
+        selectedAction = VoiceAction.CONFIRM;
+        liveResultText.setText("কথা বলুন...");
+        updateActionState();
+        overlayView.setVisibility(View.VISIBLE);
+        waveformView.setActive(true);
     }
 
-    public void hidePanel() {
-        isRecording = false;
-        overlayPanel.setVisibility(View.GONE);
+    public void hideVoiceOverlay() {
+        isHolding = false;
+        waveformView.setActive(false);
+        overlayView.setVisibility(View.GONE);
     }
 
-    public void setPreviewText(String text) {
+    public void updateLiveText(String text) {
         if (text != null && !text.trim().isEmpty()) {
-            previewText.setText(text);
+            liveResultText.setText(text);
         }
     }
 
-    public String getPreviewText() {
-        CharSequence cs = previewText.getText();
+    public String getCurrentText() {
+        CharSequence cs = liveResultText.getText();
         return cs != null ? cs.toString() : "";
     }
 
-    private void updateActionUI() {
-        if (currentAction == Action.CANCEL) {
-            statusText.setText("ছেড়ে দিলে বাতিল হবে");
-            cancelBtn.setAlpha(1.0f);
-            confirmBtn.setAlpha(0.45f);
+    private void updateActionState() {
+        if (selectedAction == VoiceAction.CANCEL) {
+            hintText.setText("ছেড়ে দিলে বাতিল হবে");
+            leftActionBtn.setAlpha(1.0f);
+            rightActionBtn.setAlpha(0.4f);
         } else {
-            statusText.setText("ছেড়ে দিলে লেখা বসবে • বামে স্লাইড করলে বাতিল");
-            cancelBtn.setAlpha(0.45f);
-            confirmBtn.setAlpha(1.0f);
+            hintText.setText("ছেড়ে দিলে লেখা বসবে • বামে স্লাইড করলে বাতিল");
+            leftActionBtn.setAlpha(0.4f);
+            rightActionBtn.setAlpha(1.0f);
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    public void bindHoldTrigger(View triggerView) {
-        if (triggerView == null) return;
+    public void attachHoldGesture(View button) {
+        if (button == null) return;
 
-        triggerView.setOnTouchListener((v, event) -> {
+        button.setOnTouchListener((v, event) -> {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    startX = event.getRawX();
-                    startY = event.getRawY();
-                    isRecording = true;
-                    showPanel();
+                    downX = event.getRawX();
+                    downY = event.getRawY();
+                    isHolding = true;
+                    showVoiceOverlay();
                     if (listener != null) {
-                        listener.onRecordingStart();
+                        listener.onVoiceHoldStart();
                     }
                     return true;
 
                 case MotionEvent.ACTION_MOVE:
-                    if (!isRecording) return false;
-                    float dx = event.getRawX() - startX;
-                    float dy = event.getRawY() - startY;
+                    if (!isHolding) return false;
+                    float dx = event.getRawX() - downX;
+                    float dy = event.getRawY() - downY;
 
-                    Action next = Action.CONFIRM;
+                    VoiceAction nextAction = VoiceAction.CONFIRM;
                     if (dx < -70f && Math.abs(dx) > Math.abs(dy)) {
-                        next = Action.CANCEL;
+                        nextAction = VoiceAction.CANCEL;
                     } else if (dx > 70f || dy < -80f) {
-                        next = Action.CONFIRM;
+                        nextAction = VoiceAction.CONFIRM;
                     }
 
-                    if (next != currentAction) {
-                        currentAction = next;
-                        updateActionUI();
+                    if (nextAction != selectedAction) {
+                        selectedAction = nextAction;
+                        updateActionState();
                     }
                     return true;
 
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    if (isRecording) {
-                        Action finalAction = currentAction;
-                        hidePanel();
+                    if (isHolding) {
+                        VoiceAction finalAction = selectedAction;
+                        hideVoiceOverlay();
                         if (listener != null) {
-                            listener.onRecordingEnd(finalAction);
+                            listener.onVoiceHoldRelease(finalAction);
                         }
                     }
                     return true;
@@ -209,5 +222,46 @@ public class VoiceBarHelper {
                     return false;
             }
         });
+    }
+
+    private static class WaveformDotsView extends View {
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean active = false;
+        private float phase = 0f;
+
+        WaveformDotsView(Context context) {
+            super(context);
+            dotPaint.setColor(Color.parseColor("#0F9D58"));
+        }
+
+        void setActive(boolean active) {
+            this.active = active;
+            if (active) {
+                postInvalidateOnAnimation();
+            } else {
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int count = 9;
+            float spacing = getWidth() / (float) (count + 1);
+            float centerY = getHeight() / 2f;
+
+            for (int i = 1; i <= count; i++) {
+                float cx = spacing * i;
+                float radius = active
+                        ? 8f + (float) Math.abs(Math.sin(phase + i * 0.7f)) * 12f
+                        : 7f;
+                canvas.drawCircle(cx, centerY, radius, dotPaint);
+            }
+
+            if (active) {
+                phase += 0.25f;
+                postInvalidateOnAnimation();
+            }
+        }
     }
 }
